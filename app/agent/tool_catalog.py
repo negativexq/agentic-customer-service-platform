@@ -23,7 +23,13 @@ from app.tools.customers import (
     get_customer_tickets,
 )
 from app.tools.escalation import EscalateToHumanInput, escalate_to_human
-from app.tools.orders import CancelOrderInput, GetOrderInput, cancel_order, get_order
+from app.tools.orders import (
+    CancelOrderInput,
+    CancelOrderOutput,
+    GetOrderInput,
+    cancel_order,
+    get_order,
+)
 from app.tools.refunds import RequestRefundInput, request_refund
 from app.tools.tickets import (
     CreateSupportTicketInput,
@@ -118,7 +124,7 @@ def _cancel_order(
     context: ExecutionContext,
     request: BaseModel,
     idempotency: IdempotencyScope | None,
-) -> object:
+) -> CancelOrderOutput:
     return cancel_order(
         session,
         cast(CancelOrderInput, _scoped(context, request)),

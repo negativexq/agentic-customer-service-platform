@@ -36,6 +36,7 @@ Transport ownership was explicitly accepted during the T2B SDK support investiga
 | Span/event attributes | Explicit key and value catalogs in `privacy.py`; unknown keys and categorical values are dropped |
 | Raw/hashed customer, actor, conversation, tenant, action and checkpoint identity | Excluded; no hashing or pseudonymization is added |
 | Prompt, message, body, model output, retrieved text, memory content/key and business tool arguments | Excluded, including direct SDK attribute calls |
+| Tool argument and result field names (`tool.argument_keys`, `tool.result_fields`) | Names only, never values, and only members of `TOOL_FIELD_NAMES`: the field names of the tools' input and return models. A sequence holding anything else is dropped in full |
 | Authorization, cookies, bearer/JWT/credentials | Header/content fields are excluded regardless of capture source |
 | `agent.run_id`, `request.id` | Only canonical, 36-character UUID strings are permitted; invalid direct context injection is excluded from export |
 | Categories and sequences | Catalog membership; strings at most 128 characters; sequences at most 20 elements. Invalid sequences are dropped in full rather than retaining arbitrary content |
