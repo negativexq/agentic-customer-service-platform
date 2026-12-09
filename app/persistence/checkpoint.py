@@ -32,6 +32,11 @@ CHECKPOINT_ALLOWED_MSGPACK_TYPES: tuple[tuple[str, str], ...] = (
     ("app.agent.schemas", "AgentErrorCategory"),
     ("app.agent.schemas", "AgentRequestType"),
     ("app.agent.schemas", "Intent"),
+    # The playground mode, the bounded model proposal and the provider's usage metadata.
+    ("app.agent.schemas", "AgentExecutionMode"),
+    ("app.agent.schemas", "AgentProposal"),
+    ("app.agent.schemas", "ProposalValidationStatus"),
+    ("app.agent.schemas", "ProviderRunMetadata"),
     ("app.agent.schemas", "SemanticDecision"),
     ("app.agent.schemas", "SemanticTarget"),
     ("app.agent.decision_compiler", "CompiledDecision"),

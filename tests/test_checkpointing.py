@@ -1,7 +1,9 @@
 import logging
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
+from enum import Enum
 from pathlib import Path
+from typing import get_args, get_type_hints
 
 import pytest
 from langgraph.checkpoint.memory import MemorySaver
@@ -9,10 +11,21 @@ from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from pydantic import BaseModel
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
+from typing_extensions import is_typeddict
 
 from app.agent.llm.fake import FakeDecisionProvider
 from app.agent.runtime import AgentRuntime
-from app.agent.schemas import AgentErrorCategory, AgentRequestType, Intent, StructuredDecision
+from app.agent.schemas import (
+    AgentErrorCategory,
+    AgentExecutionMode,
+    AgentProposal,
+    AgentRequestType,
+    Intent,
+    ProposalValidationStatus,
+    ProviderRunMetadata,
+    StructuredDecision,
+)
+from app.agent.state import AgentState
 from app.auth.models import ActorType, Principal
 from app.core.config import Settings
 from app.core.context import ExecutionContext
@@ -176,6 +189,61 @@ def test_checkpoint_allowlist_is_immutable_exact_application_symbols() -> None:
         len(symbol) == 2 and symbol[0].startswith("app.")
         for symbol in CHECKPOINT_ALLOWED_MSGPACK_TYPES
     )
+
+
+def _application_types(annotation: object, found: set[tuple[str, str]], seen: set[int]) -> None:
+    """Collect every app class an annotation can hold: models, their fields, and enums."""
+
+    if id(annotation) in seen:
+        return
+    seen.add(id(annotation))
+    for argument in get_args(annotation):
+        _application_types(argument, found, seen)
+    if not isinstance(annotation, type) or not annotation.__module__.startswith("app."):
+        return
+    if issubclass(annotation, Enum | BaseModel):
+        found.add((annotation.__module__, annotation.__name__))
+    if issubclass(annotation, BaseModel):
+        for field in annotation.model_fields.values():
+            _application_types(field.annotation, found, seen)
+    elif is_typeddict(annotation):
+        for hint in get_type_hints(annotation).values():
+            _application_types(hint, found, seen)
+
+
+def test_checkpoint_allowlist_covers_every_application_type_in_agent_state() -> None:
+    # Without LANGGRAPH_STRICT_MSGPACK, LangGraph adds nothing from the state schema, so a
+    # type missing here makes every later turn of a conversation fail to load its checkpoint.
+    reachable: set[tuple[str, str]] = set()
+    for hint in get_type_hints(AgentState).values():
+        _application_types(hint, reachable, set())
+
+    assert reachable - set(CHECKPOINT_ALLOWED_MSGPACK_TYPES) == set()
+
+
+def test_configured_serializer_round_trips_live_model_state_fields() -> None:
+    serializer = build_checkpoint_serializer()
+    values = (
+        ProviderRunMetadata(
+            provider="OpenAI",
+            model="gpt-6-luna",
+            latency_ms=1834.2,
+            input_tokens=1200,
+            output_tokens=96,
+        ),
+        AgentProposal(
+            intent="refund_request",
+            suggested_action="request_refund",
+            extracted_fields={"order_id": 1},
+            validation=ProposalValidationStatus.PASSED,
+        ),
+        AgentExecutionMode.LIVE_PROPOSAL,
+    )
+
+    restored = [serializer.loads_typed(serializer.dumps_typed(value)) for value in values]
+
+    assert restored == list(values)
+    assert [type(value) for value in restored] == [type(value) for value in values]
 
 
 def test_thread_identity_contains_all_authoritative_scope_fields() -> None:
