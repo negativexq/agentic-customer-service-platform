@@ -34,6 +34,7 @@ from app.agent.nodes.workflow_lifecycle import (
 from app.agent.schemas import AgentErrorCategory, AgentRequestType, Intent
 from app.agent.state import AgentState
 from app.memory.service import MemoryService
+from app.observability.attributes import set_safe_attributes
 from app.observability.metrics import get_metrics
 from app.observability.tracing import span
 from app.policies.confirmation import Clock
@@ -440,6 +441,7 @@ def _instrument_tool_node(
         result_status = result.get("tool_execution_status")
         status = result_status if isinstance(result_status, str) else "not_executed"
         tool_span.set_attribute("tool.status", status)
+        set_safe_attributes(tool_span, _tool_field_attributes(state, result))
         error_category = result.get("error_category")
         if error_category is not None:
             tool_span.set_attribute("error.category", error_category.value)
@@ -465,6 +467,26 @@ def _instrument_tool_node(
             get_metrics().escalations_total.add(1, {"priority": str(priority)})
             tool_span.add_event("escalation.created")
         return result
+
+
+def _tool_field_attributes(state: AgentState, result: AgentState) -> dict[str, list[str]]:
+    """Name the fields a tool call took and returned; values never leave this function."""
+
+    attributes: dict[str, list[str]] = {}
+    arguments = result.get("tool_arguments") or state.get("tool_arguments")
+    if isinstance(arguments, dict) and arguments:
+        attributes["tool.argument_keys"] = sorted(str(key) for key in arguments)
+    tool_result = result.get("tool_result")
+    if isinstance(tool_result, dict) and tool_result:
+        items = tool_result.get("items")
+        if set(tool_result) == {"items"} and isinstance(items, list):
+            # A list result: name the fields of its records, not the wrapper.
+            fields = {str(key) for item in items if isinstance(item, dict) for key in item}
+        else:
+            fields = {str(key) for key in tool_result}
+        if fields:
+            attributes["tool.result_fields"] = sorted(fields)
+    return attributes
 
 
 def build_graph(

@@ -2,7 +2,7 @@ import ast
 import math
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args, get_origin, get_type_hints
 from uuid import uuid4
 
 import pytest
@@ -30,6 +30,7 @@ from app.observability.middleware import fastapi_telemetry
 from app.observability.privacy import (
     DOMAIN_SPAN_NAMES,
     NODE_NAMES,
+    TOOL_FIELD_NAMES,
     TOOL_NAMES,
     filter_attributes,
     registered_route_templates,
@@ -644,3 +645,36 @@ def test_framework_chained_exception_encoded_urls_json_and_captured_cookies(
         )
     finally:
         provider.shutdown()
+
+
+def test_tool_field_catalog_is_exactly_the_field_names_of_the_tool_models() -> None:
+    from pydantic import BaseModel
+
+    from app.agent.tool_catalog import TOOL_DEFINITIONS
+
+    expected: set[str] = set()
+    for name, definition in TOOL_DEFINITIONS.items():
+        returned = get_type_hints(definition.execute)["return"]
+        if get_origin(returned) is list:
+            (returned,) = get_args(returned)
+        assert isinstance(returned, type) and issubclass(returned, BaseModel), name
+        expected |= set(definition.input_model.model_fields) | set(returned.model_fields)
+
+    assert TOOL_FIELD_NAMES == expected
+
+
+def test_tool_field_names_survive_and_any_value_drops_the_whole_attribute() -> None:
+    names = {"tool.argument_keys": ["customer_id", "order_id"], "tool.result_fields": ["status"]}
+    assert filter_attributes(names) == {
+        "tool.argument_keys": ("customer_id", "order_id"),
+        "tool.result_fields": ("status",),
+    }
+    for leaked in (
+        ["customer_id", "ada@example.com"],
+        ["order_id=2"],
+        ["customer_id", 1],
+        ["status"] * 21,
+        "customer_id",
+    ):
+        assert filter_attributes({"tool.argument_keys": leaked}) == {}
+        assert filter_attributes({"tool.result_fields": leaked}) == {}

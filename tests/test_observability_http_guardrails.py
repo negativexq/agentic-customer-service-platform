@@ -127,6 +127,19 @@ def test_chat_one_server_sync_dependency_context_and_ui_projection(harness: HTTP
             "tool.execute",
         } <= {span.name for span in related}
         assert len([span for span in related if span.name == "agent.run"]) == 1
+        (tool_span,) = [span for span in related if span.name == "tool.execute"]
+        # The call's shape is named; the customer and order numbers are not.
+        assert tool_span.attributes["tool.argument_keys"] == ("customer_id", "order_id")
+        assert tool_span.attributes["tool.result_fields"] == (
+            "created_at",
+            "customer_id",
+            "id",
+            "refund_status",
+            "status",
+            "total_amount",
+        )
+        # Neither the customer (1) nor the order (2) number appears in any attribute.
+        assert not {1, 2} & set(tool_span.attributes.values())
         view = pipeline.projections.get_by_run_id(body["agent_run_id"])
         assert view is not None and view.trace_id == f"{server.context.trace_id:032x}"
         assert view.request_id == pipeline.contexts[0].request_id

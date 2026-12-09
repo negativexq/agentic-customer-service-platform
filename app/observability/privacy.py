@@ -53,6 +53,31 @@ TOOL_NAMES = frozenset(
         "escalate_to_human",
     }
 )
+# Field names, never values, of the tools' input models and the models they return. A span
+# may say which fields a tool took and returned (get_order {customer_id, order_id}), so a
+# trace reader sees the call's shape without any customer data. Keep in sync with
+# app/agent/tool_catalog.py; tests derive the expected set from the models themselves.
+TOOL_FIELD_NAMES = frozenset(
+    {
+        "category",
+        "changed",
+        "created_at",
+        "customer_id",
+        "description",
+        "email",
+        "id",
+        "message",
+        "name",
+        "order_id",
+        "priority",
+        "reason",
+        "refund_status",
+        "status",
+        "summary",
+        "ticket_id",
+        "total_amount",
+    }
+)
 PROVIDER_NAMES = frozenset(
     {
         "OpenAICompatibleProvider",
@@ -300,6 +325,8 @@ _CATEGORIES: dict[str, frozenset[str]] = {
 _SEQUENCES = {
     "actor.roles": frozenset({"customer", "support_operator", "service"}),
     "memory.types": frozenset(MemoryType),
+    "tool.argument_keys": TOOL_FIELD_NAMES,
+    "tool.result_fields": TOOL_FIELD_NAMES,
     "policy.reason_codes": frozenset(
         {
             "unknown_tool",
