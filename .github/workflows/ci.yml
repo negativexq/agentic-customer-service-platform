@@ -120,7 +120,14 @@ jobs:
       - name: Install locked backend dependencies
         run: uv sync --frozen
       - name: Audit Python dependencies
-        run: uv run --frozen pip-audit
+        # orjson comes in only through LangGraph and LangSmith. Its 2026-12
+        # advisories have no fixed release yet (3.13.0 is still affected);
+        # remove these ignores once one ships.
+        run: >-
+          uv run --frozen pip-audit
+          --ignore-vuln PYSEC-2026-4403
+          --ignore-vuln PYSEC-2026-4405
+          --ignore-vuln PYSEC-2026-4406
       - name: Set up Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
