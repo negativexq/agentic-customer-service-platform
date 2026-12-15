@@ -1,5 +1,7 @@
 # Agentic Customer Service Platform
 
+**Case study:** [omerfkoc.dev/projects/agentic-customer-service-platform](https://omerfkoc.dev/projects/agentic-customer-service-platform)
+
 **A production-oriented Agentic AI Control Plane for reliable customer-support workflows.**
 
 This reference implementation answers knowledge questions and performs controlled actions such as order lookup, refunds, cancellations, ticket creation, and human escalation.
