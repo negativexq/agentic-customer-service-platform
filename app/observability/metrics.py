@@ -1,11 +1,15 @@
 from __future__ import annotations
 
+import logging
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from threading import Lock
 from typing import Any
 
 from opentelemetry import metrics
-from opentelemetry.metrics import Meter, MeterProvider
+from opentelemetry.metrics import CallbackOptions, Meter, MeterProvider, Observation
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,6 +55,53 @@ class ObservabilityMetrics:
     degraded_requests_total: Any
     tenant_isolation_decision: Any
     tenant_scoped_operation_status: Any
+    unknown_write_outcomes_unresolved: Any
+    unknown_write_outcome_oldest_age_seconds: Any
+
+
+@dataclass(frozen=True, slots=True)
+class UnknownOutcomeSummary:
+    """Unresolved unknown write outcomes across all tenants; no identities."""
+
+    unresolved: int
+    oldest_age_seconds: float
+
+
+_unknown_outcome_reader: Callable[[], UnknownOutcomeSummary] | None = None
+
+
+def set_unknown_outcome_reader(reader: Callable[[], UnknownOutcomeSummary] | None) -> None:
+    """Install the database read behind the unknown-outcome gauges, or remove it."""
+
+    global _unknown_outcome_reader
+    _unknown_outcome_reader = reader
+
+
+def _read_unknown_outcomes() -> UnknownOutcomeSummary | None:
+    reader = _unknown_outcome_reader
+    if reader is None:
+        return None
+    try:
+        return reader()
+    except Exception as error:
+        # No point is better than a false zero while the database cannot be read.
+        logger.warning(
+            "Unknown write outcomes could not be read for metrics.",
+            extra={"metric_error_type": type(error).__name__},
+        )
+        return None
+
+
+def _observe_unresolved(options: CallbackOptions) -> Iterable[Observation]:
+    del options
+    summary = _read_unknown_outcomes()
+    return [] if summary is None else [Observation(summary.unresolved)]
+
+
+def _observe_oldest_age(options: CallbackOptions) -> Iterable[Observation]:
+    del options
+    summary = _read_unknown_outcomes()
+    return [] if summary is None else [Observation(summary.oldest_age_seconds)]
 
 
 @dataclass(frozen=True, slots=True)
@@ -255,6 +306,18 @@ def build_metrics(meter: Meter | None = None) -> ObservabilityMetrics:
             "tenant_scoped_operation_status",
             unit="{operation}",
             description="Tenant-scoped operation outcomes by bounded status.",
+        ),
+        unknown_write_outcomes_unresolved=active_meter.create_observable_gauge(
+            "unknown_write_outcomes_unresolved",
+            callbacks=[_observe_unresolved],
+            unit="{outcome}",
+            description="Unknown write outcomes not yet reconciled.",
+        ),
+        unknown_write_outcome_oldest_age_seconds=active_meter.create_observable_gauge(
+            "unknown_write_outcome_oldest_age_seconds",
+            callbacks=[_observe_oldest_age],
+            unit="s",
+            description="Age of the oldest unreconciled unknown write outcome; 0 when none.",
         ),
     )
 

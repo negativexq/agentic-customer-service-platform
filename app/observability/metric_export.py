@@ -41,6 +41,7 @@ from opentelemetry.proto.metrics.v1.metrics_pb2 import (
 from opentelemetry.proto.resource.v1.resource_pb2 import Resource
 from opentelemetry.sdk.metrics.export import (
     AggregationTemporality,
+    Gauge,
     Histogram,
     HistogramDataPoint,
     MetricExporter,
@@ -93,6 +94,35 @@ def _uint(value: object) -> bool:
     return type(value) is int and 0 <= value < 2**64
 
 
+def _add_gauge_points(
+    metrics: dict[tuple[str, str], WireMetric], scope: str, name: str, payload: Gauge
+) -> None:
+    """Project approved gauge points; a gauge has no temporality or start time."""
+
+    spec = CATALOG[name]
+    wire = metrics.setdefault(
+        (scope, name), WireMetric(name=name, unit=spec.unit, description=spec.description)
+    )
+    for point in payload.data_points:
+        labels = labels_for(name, point.attributes, strict=True)
+        if (
+            labels is None
+            or not isinstance(point, NumberDataPoint)
+            or not _uint(point.time_unix_nano)
+            or not valid_number(point.value)
+            or point.value < 0
+        ):
+            continue
+        number = WireNumberPoint(
+            attributes=_attributes(labels), time_unix_nano=point.time_unix_nano
+        )
+        if type(point.value) is int:
+            number.as_int = point.value
+        else:
+            number.as_double = point.value
+        wire.gauge.data_points.append(number)
+
+
 def build_metric_request(data: MetricsData, *, service_name: str) -> ExportMetricsServiceRequest:
     """Project public point fields; never serialize original metadata/exemplars."""
     metrics: dict[tuple[str, str], WireMetric] = {}
@@ -106,6 +136,10 @@ def build_metric_request(data: MetricsData, *, service_name: str) -> ExportMetri
                 if spec is None or scope_for(metric.name) != scope:
                     continue
                 payload = metric.data
+                if isinstance(payload, Gauge):
+                    if spec.kind == "observable_gauge":
+                        _add_gauge_points(metrics, scope, metric.name, payload)
+                    continue
                 if (
                     not isinstance(payload, (Sum, Histogram))
                     or payload.aggregation_temporality != AggregationTemporality.CUMULATIVE
@@ -202,7 +236,7 @@ def build_metric_request(data: MetricsData, *, service_name: str) -> ExportMetri
                         wire.histogram.data_points.append(histogram)
     scopes: dict[str, ScopeMetrics] = {}
     for (scope, _), wire in metrics.items():
-        points = wire.sum.data_points if wire.HasField("sum") else wire.histogram.data_points
+        points = getattr(wire, wire.WhichOneof("data") or "sum").data_points
         # Resource projection must not silently merge independently aggregated producers.
         identities = [
             tuple(sorted((attr.key, attr.value.SerializeToString()) for attr in point.attributes))

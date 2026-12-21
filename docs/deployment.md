@@ -189,7 +189,8 @@ call protected APIs. Static bearer authentication remains a non-production compa
 adapter. The repository implements backend OIDC token validation but not Authorization Code + PKCE,
 a BFF, identity-provider provisioning, or enterprise login UX.
 It forces `POLICY_AUDIT_BACKEND=postgres`; production policy audit is a durable, bounded operational
-evidence trail. Audit rows contain structured policy lifecycle metadata only and are never used as
+evidence trail. Unknown write outcomes are derived from it, so do not prune execution events of
+outcomes that are still open. Audit rows contain structured policy lifecycle metadata only and are never used as
 an authorization or business-state source. Configure database retention/pruning operationally;
 the application does not claim immutable compliance-ledger guarantees. Every agent-originated
 business write has policy and execution evidence: Risk 1 records allow plus execution outcome,

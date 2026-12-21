@@ -277,6 +277,38 @@ class BusinessActionReceipt(Base):
     created_at: Mapped[datetime] = mapped_column(default=utc_now_naive, nullable=False)
 
 
+class WriteOutcomeReconciliation(Base):
+    """Who owns an unknown write outcome, and what reconciliation proved about it.
+
+    The outcome itself is not stored here: it is read from the execution audit trail, so an
+    outcome is visible even when the failure also prevented writing the ``unknown`` event.
+    """
+
+    __tablename__ = "write_outcome_reconciliations"
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id",
+            "actor_id",
+            "operation",
+            "idempotency_key",
+            name="uq_write_outcome_reconciliation_scope",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(
+        String(200), ForeignKey("tenants.id"), nullable=False, default="default"
+    )
+    actor_id: Mapped[str] = mapped_column(String(200), nullable=False)
+    operation: Mapped[str] = mapped_column(String(80), nullable=False)
+    idempotency_key: Mapped[str] = mapped_column(String(200), nullable=False)
+    owner_actor_id: Mapped[str] = mapped_column(String(200), nullable=False)
+    claimed_at: Mapped[datetime] = mapped_column(default=utc_now_naive, nullable=False)
+    result: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    resolved_by_actor_id: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    resolved_at: Mapped[datetime | None] = mapped_column(nullable=True)
+
+
 class PolicyAuditRecord(Base):
     """Durable operational policy evidence; never an authorization source."""
 
@@ -287,6 +319,14 @@ class PolicyAuditRecord(Base):
         Index("ix_policy_audit_customer_created", "effective_customer_id", "created_at", "id"),
         Index("ix_policy_audit_request_created", "request_id", "created_at", "id"),
         Index("ix_policy_audit_action_created", "action_id", "created_at", "id"),
+        # Only write attempts: keeps the unknown-outcome metric off the full audit table.
+        Index(
+            "ix_policy_audit_write_attempts",
+            "created_at",
+            "id",
+            postgresql_where=text("execution_status = 'attempted'"),
+            sqlite_where=text("execution_status = 'attempted'"),
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)

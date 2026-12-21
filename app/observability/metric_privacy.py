@@ -119,6 +119,14 @@ CATALOG: dict[str, MetricSpec] = {
     "tenant_scoped_operation_status": MetricSpec(
         "counter", "{operation}", "Tenant-scoped operation outcomes by bounded status."
     ),
+    "unknown_write_outcomes_unresolved": MetricSpec(
+        "observable_gauge", "{outcome}", "Unknown write outcomes not yet reconciled."
+    ),
+    "unknown_write_outcome_oldest_age_seconds": MetricSpec(
+        "observable_gauge",
+        "s",
+        "Age of the oldest unreconciled unknown write outcome; 0 when none.",
+    ),
     "http.server.request.duration": MetricSpec(
         "histogram", "s", "Duration of HTTP server requests."
     ),

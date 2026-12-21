@@ -46,6 +46,14 @@ Collector deletes resource attributes before Prometheus exposition, excludes res
 
 This metric topology accepts **one producing backend process**. Multiple workers/replicas can collide when cumulative series lack a producer dimension; their metric aggregation is not supported by this acceptance. Do not add identity labels or scale the producer without a separately reviewed design.
 
+## Unknown write outcomes
+
+Two unlabelled gauges, `unknown_write_outcomes_unresolved` and
+`unknown_write_outcome_oldest_age_seconds`, are read from the database at each metric export.
+They count agent-run writes that were attempted and never proven committed or failed, across all
+tenants. The [alerting table](alerting.md) and the
+[idempotency runbook](runbooks/idempotency-incident.md) say what to do when they rise.
+
 ## Measured evidence
 
 - [T3 native tracing](fastapi-native-otel-t3-native-tracing.md): framework/domain operations and provider/context contracts.
