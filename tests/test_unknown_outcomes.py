@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from pydantic import BaseModel
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session, sessionmaker
+from test_refund_postgres_concurrency import pg_engine  # noqa: F401
 
 from app.agent.llm.fake import FakeDecisionProvider
 from app.agent.runtime import AgentRuntime
@@ -30,7 +31,6 @@ from app.services.unknown_outcomes import (
     settle_period,
     summarize_open,
 )
-from tests.test_refund_postgres_concurrency import pg_engine  # noqa: F401
 
 CUSTOMER_ONE = {"Authorization": "Bearer test-customer-one-token"}
 
