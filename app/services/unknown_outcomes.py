@@ -26,6 +26,7 @@ from app.models.entities import (
 from app.observability.metrics import UnknownOutcomeSummary
 
 ReconciledResult = Literal["committed", "not_committed"]
+Evidence = Literal["committed", "not_committed", "in_flight"]
 
 # Added to the statement timeout: clock differences and the time to start the transaction.
 _SETTLE_MARGIN_SECONDS = 20.0
@@ -180,20 +181,27 @@ def reconcile(
     row = _open_row(session, outcome, operator_id)
     if row.owner_actor_id != operator_id:
         raise OutcomeOwnedError
-    # Order matters: first establish that nothing can still commit, then read the receipt.
-    settled = _attempt_has_settled(session, outcome.attempt)
-    receipt_exists = _receipt_exists(session, outcome)
-    if result == "committed" and not receipt_exists:
+    proven = evidence(session, outcome)
+    if result == "committed" and proven != "committed":
         raise OutcomeContradictedError("No receipt exists for this write.")
-    if result == "not_committed":
-        if receipt_exists:
-            raise OutcomeContradictedError("A receipt exists: this write was committed.")
-        if not settled:
-            raise OutcomeInFlightError
+    if result == "not_committed" and proven == "committed":
+        raise OutcomeContradictedError("A receipt exists: this write was committed.")
+    if proven == "in_flight":
+        raise OutcomeInFlightError
     row.result = result
     row.resolved_by_actor_id = operator_id
     row.resolved_at = utc_now_naive()
     session.commit()
+
+
+def evidence(session: Session, outcome: UnknownOutcome) -> Evidence:
+    """What the database proves about this write right now."""
+
+    # Order matters: first establish that nothing can still commit, then read the receipt.
+    settled = _attempt_has_settled(session, outcome.attempt)
+    if _receipt_exists(session, outcome):
+        return "committed"
+    return "not_committed" if settled else "in_flight"
 
 
 def _with_owner(session: Session, attempt: PolicyAuditRecord) -> UnknownOutcome:

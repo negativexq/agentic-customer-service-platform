@@ -25,9 +25,9 @@ test("signing in with the demo account opens the console and survives a reload",
 test("navigation survives reload and browser history", async ({ page }) => {
   await loginOperator(page);
   const nav = page.getByRole("navigation", { name: "Console views" });
-  await expect(nav.getByRole("link")).toHaveCount(20);
+  await expect(nav.getByRole("link")).toHaveCount(21);
   for (const [label, path] of [
-    ["Playground", "/playground"], ["Runs", "/traces"], ["Monitoring", "/monitoring"], ["Audit log", "/audit"], ["Safety", "/safety"],
+    ["Playground", "/playground"], ["Runs", "/traces"], ["Monitoring", "/monitoring"], ["Audit log", "/audit"], ["Unknown outcomes", "/unknown-outcomes"], ["Safety", "/safety"],
     ["Conversations", "/workspace"], ["Architecture", "/architecture"], ["Recorded showcase", "/showcase"],
     ["Chat and activity", "/chat"], ["Overview", "/overview"],
   ]) {

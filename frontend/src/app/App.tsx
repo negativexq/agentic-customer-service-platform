@@ -36,6 +36,8 @@ import { ActionsPage } from "../features/studio/ActionsPage";
 import { GuidancePage, type GuidanceSeed } from "../features/studio/GuidancePage";
 import { coachingSeed } from "../features/improve/coaching";
 import { ErrorsPage } from "../features/improve/ErrorsPage";
+import { UnknownOutcomesPage } from "../features/outcomes/UnknownOutcomesPage";
+import { useUnknownOutcomes } from "../features/outcomes/queries";
 import { AuditPage } from "../features/audit/AuditPage";
 import { OptimizePage } from "../features/improve/OptimizePage";
 import { PerformancePage } from "../features/improve/PerformancePage";
@@ -116,6 +118,7 @@ function Console({ onUnauthenticated, user, onSignOut }: { onUnauthenticated: ()
   const inbox = useInbox(true);
   const quality = useQuality(30);
   const errorLog = useErrorLog(7);
+  const outcomes = useUnknownOutcomes();
   const badges = useMemo(() => {
     const waiting = (inbox.data ?? []).filter((item) => item.owner === "queued").length;
     const flags = (quality.data?.monitors ?? []).reduce((sum, monitor) => sum + monitor.open_flags, 0);
@@ -125,12 +128,13 @@ function Console({ onUnauthenticated, user, onSignOut }: { onUnauthenticated: ()
     return {
       workspace: { count: waiting, tone: "warning", label: "waiting for a person" },
       quality: { count: flags, tone: "neutral", label: "open flags" },
+      outcomes: { count: outcomes.data?.length ?? 0, tone: "danger", label: "unknown outcomes to settle" },
       errors: { count: failedToday, tone: "danger", label: "failed today" },
     } satisfies Partial<Record<ConsoleView, NavBadge>>;
-  }, [inbox.data, quality.data, errorLog.data]);
+  }, [inbox.data, quality.data, errorLog.data, outcomes.data]);
   const notifications = useMemo(
-    () => buildNotifications({ health: health.data, healthUnavailable: health.isError, inbox: inbox.data ?? [], errors: errorLog.data, quality: quality.data }),
-    [health.data, health.isError, inbox.data, errorLog.data, quality.data],
+    () => buildNotifications({ health: health.data, healthUnavailable: health.isError, inbox: inbox.data ?? [], errors: errorLog.data, quality: quality.data, outcomes: outcomes.data }),
+    [health.data, health.isError, inbox.data, errorLog.data, quality.data, outcomes.data],
   );
   const operatorMe = useOperatorMe(true);
   const openConversation = useOperatorConversation(target?.kind === "conversation" ? target.id : null);
@@ -297,6 +301,8 @@ function Console({ onUnauthenticated, user, onSignOut }: { onUnauthenticated: ()
     content = <SimulationsPage />;
   } else if (view === "audit") {
     content = <AuditPage you={operatorMe.data ? { actorId: operatorMe.data.actor_id, name: user.name } : null} onOpenConversation={showConversation} onOpenRun={openRun} />;
+  } else if (view === "outcomes") {
+    content = <UnknownOutcomesPage onOpenConversation={showConversation} onOpenRun={openRun} />;
   } else if (view === "errors") {
     content = <ErrorsPage onOpenRun={openRun} />;
   } else if (view === "settings") {

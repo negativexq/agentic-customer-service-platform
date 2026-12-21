@@ -9,7 +9,7 @@
 ## Investigation
 
 1. Stop replay attempts for the affected operation category.
-2. List the open outcomes with `GET /operator/unknown-outcomes` (oldest first) and take
+2. Open **Unknown outcomes** in the console, or use the API: list the open outcomes with `GET /operator/unknown-outcomes` (oldest first) and take
    ownership with `POST /operator/unknown-outcomes/{id}/claim`. Claiming an outcome another
    operator owns takes it over.
 3. Before ruling out a commit, wait until the earlier attempt can no longer commit. A missing
@@ -31,7 +31,7 @@
 
 ## Recovery
 
-Record the proven result with `POST /operator/unknown-outcomes/{id}/reconcile` and
+Record the proven result with **Record result** in the console, or with `POST /operator/unknown-outcomes/{id}/reconcile` and
 `{"result": "committed"}` or `{"result": "not_committed"}`. This only records the result; it
 never runs the write. The endpoint answers 409 when the receipt disagrees, when the earlier
 attempt may still commit, or when another operator owns the outcome. Once recorded, the outcome

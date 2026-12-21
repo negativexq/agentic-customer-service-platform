@@ -105,6 +105,8 @@ def test_unresolved_outcome_ages_in_the_summary_until_it_is_reconciled(
     (entry,) = client.get("/operator/unknown-outcomes").json()
     assert (entry["operation"], entry["idempotency_key"]) == ("cancel_order", "act_1")
     assert entry["owner_actor_id"] is None
+    assert (entry["customer_name"], entry["run_id"]) == ("Test Customer", "run-act_1")
+    assert entry["conversation_pk"] is None
 
     assert client.post(_url(attempt, "claim")).status_code == 204
     assert client.get("/operator/unknown-outcomes").json()[0]["owned_by_me"] is True
@@ -141,6 +143,11 @@ def test_receipt_decides_what_may_be_recorded(client: TestClient, db_session: Se
     kept = _add_unknown(db_session, "act_kept")
     _add_receipt(db_session, "act_kept")
 
+    entries = client.get("/operator/unknown-outcomes").json()
+    assert {entry["idempotency_key"]: entry["evidence"] for entry in entries} == {
+        "act_lost": "not_committed",
+        "act_kept": "committed",
+    }
     for attempt, wrong, right in (
         (lost, "committed", "not_committed"),
         (kept, "not_committed", "committed"),
@@ -155,6 +162,7 @@ def test_missing_receipt_proves_nothing_while_the_attempt_may_commit(
 ) -> None:
     attempt = _add_unknown(db_session, age=timedelta(seconds=1))
     url = _url(attempt, "reconcile")
+    assert client.get("/operator/unknown-outcomes").json()[0]["evidence"] == "in_flight"
     assert client.post(url, json={"result": "not_committed"}).status_code == 409
     assert summarize_open(db_session).unresolved == 1
     # The late commit arrives: its receipt is proof at once.

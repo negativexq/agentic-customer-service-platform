@@ -11,7 +11,11 @@ class UnknownOutcomeView(BaseModel):
     operation: str
     idempotency_key: str
     customer_id: int
+    customer_name: str
     conversation_id: str
+    conversation_pk: int | None
+    run_id: str
+    evidence: Literal["committed", "not_committed", "in_flight"]
     first_seen_at: datetime
     owner_actor_id: str | None
     owned_by_me: bool

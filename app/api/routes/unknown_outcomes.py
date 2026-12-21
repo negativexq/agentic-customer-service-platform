@@ -1,12 +1,14 @@
 """Operator reconciliation of business writes whose outcome is unknown."""
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.auth.dependencies import require_support_operator
 from app.auth.models import Principal
 from app.auth.scope import operator_customer_filter, operator_may_access
 from app.core.database import get_db
+from app.models.entities import Conversation, Customer
 from app.services.unknown_outcomes import (
     OutcomeContradictedError,
     OutcomeInFlightError,
@@ -14,6 +16,7 @@ from app.services.unknown_outcomes import (
     OutcomeOwnedError,
     UnknownOutcome,
     claim,
+    evidence,
     get_open,
     list_open,
     reconcile,
@@ -27,14 +30,27 @@ def _tenant(principal: Principal) -> str:
     return principal.tenant_id or "default"
 
 
-def _view(outcome: UnknownOutcome, principal: Principal) -> UnknownOutcomeView:
+def _view(session: Session, outcome: UnknownOutcome, principal: Principal) -> UnknownOutcomeView:
+    attempt = outcome.attempt
+    customer = session.get(Customer, attempt.effective_customer_id)
+    conversation_pk = session.scalar(
+        select(Conversation.id).where(
+            Conversation.tenant_id == attempt.tenant_id,
+            Conversation.customer_id == attempt.effective_customer_id,
+            Conversation.conversation_id == attempt.conversation_id,
+        )
+    )
     return UnknownOutcomeView(
-        id=outcome.attempt.id,
-        operation=outcome.attempt.tool_name,
+        id=attempt.id,
+        operation=attempt.tool_name,
         idempotency_key=outcome.idempotency_key,
-        customer_id=outcome.attempt.effective_customer_id,
-        conversation_id=outcome.attempt.conversation_id,
-        first_seen_at=outcome.attempt.created_at,
+        customer_id=attempt.effective_customer_id,
+        customer_name=(customer.name if customer else f"Customer #{attempt.effective_customer_id}"),
+        conversation_id=attempt.conversation_id,
+        conversation_pk=conversation_pk,
+        run_id=attempt.agent_run_id,
+        evidence=evidence(session, outcome),
+        first_seen_at=attempt.created_at,
         owner_actor_id=outcome.owner_actor_id,
         owned_by_me=outcome.owner_actor_id == principal.actor_id,
     )
@@ -64,7 +80,7 @@ def list_unknown_outcomes(
         customer_ids=operator_customer_filter(principal),
         limit=limit,
     )
-    return [_view(outcome, principal) for outcome in outcomes]
+    return [_view(session, outcome, principal) for outcome in outcomes]
 
 
 @router.post(
