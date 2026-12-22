@@ -11,8 +11,9 @@ from fastapi.routing import iter_route_contexts
 from app.agent.runtime import AgentRuntime
 from app.api.router import api_router
 from app.core.config import get_settings
-from app.core.database import engine
+from app.core.database import SessionLocal, engine
 from app.observability.access_logging import SafeAccessLogMiddleware, configure_safe_server_logging
+from app.observability.metrics import set_unknown_outcome_reader
 from app.observability.middleware import fastapi_telemetry
 from app.observability.privacy import register_route_templates
 from app.observability.tracing import (
@@ -21,6 +22,7 @@ from app.observability.tracing import (
     shutdown_observability,
 )
 from app.persistence.checkpoint import build_checkpoint_provider
+from app.services.unknown_outcomes import build_summary_reader
 
 settings = get_settings()
 logger = logging.getLogger(__name__)
@@ -42,6 +44,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
             checkpoint_backend=checkpoint_provider.backend,
         )
         application.state.agent_runtime = runtime
+        set_unknown_outcome_reader(build_summary_reader(SessionLocal))
         application.state.accepting_requests = True
         logger.info(
             "Application startup complete.",
@@ -54,6 +57,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     finally:
         application.state.accepting_requests = False
         logger.info("Application shutdown started.", extra={"lifecycle_status": "draining"})
+        set_unknown_outcome_reader(None)
         if runtime is not None:
             _safe_close("knowledge", runtime.close)
         _safe_close("checkpoint", checkpoint_provider.close)

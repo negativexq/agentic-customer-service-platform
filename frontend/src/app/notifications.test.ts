@@ -31,6 +31,14 @@ describe("console notifications", () => {
     expect(items[0].detail).toBe("Mostly runtime error (2)");
   });
 
+  it("raises unknown write outcomes until none are left", () => {
+    const quiet = { health: undefined, healthUnavailable: false, inbox: [], errors: undefined, quality: undefined, now };
+    const outcome = { id: 1, operation: "cancel_order", idempotency_key: "act_1", customer_id: 1, customer_name: "Ada", conversation_id: "c", conversation_pk: 1, run_id: "r", evidence: "not_committed" as const, first_seen_at: "2026-11-23T10:00:00", owner_actor_id: null, owned_by_me: false };
+    const items = buildNotifications({ ...quiet, outcomes: [outcome] });
+    expect(items.map((item) => [item.title, item.detail, item.target])).toEqual([["1 action has an unknown outcome", "Ada", { kind: "view", view: "outcomes" }]]);
+    expect(buildNotifications({ ...quiet, outcomes: [] })).toEqual([]);
+  });
+
   it("stays read once seen, unless the same notice moves to a later moment", () => {
     const item = { id: "errors:today", tone: "warning" as const, title: "", detail: "", at: "2026-11-23T10:00:00Z", target: { kind: "view" as const, view: "errors" as const } };
     expect(isUnread(item, {})).toBe(true);

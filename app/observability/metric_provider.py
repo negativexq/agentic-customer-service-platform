@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Iterable, Sequence
 from threading import RLock
 
 from opentelemetry.context import Context
 from opentelemetry.metrics import (
+    CallbackOptions,
+    CallbackT,
     Counter,
     Histogram,
     Meter,
@@ -14,7 +16,10 @@ from opentelemetry.metrics import (
     NoOpCounter,
     NoOpHistogram,
     NoOpMeter,
+    NoOpObservableGauge,
     NoOpUpDownCounter,
+    ObservableGauge,
+    Observation,
     UpDownCounter,
 )
 from opentelemetry.sdk.metrics import AlwaysOffExemplarFilter
@@ -89,6 +94,29 @@ class _Histogram(Histogram):
         self.recording.record(amount, attributes, context)
 
 
+GaugeCallback = Callable[[CallbackOptions], Iterable[Observation]]
+
+
+class _GaugeCallback:
+    """Run an approved callback at collection; the owner's lock never covers its I/O."""
+
+    def __init__(self, owner: PrivacyMeterProvider, name: str, callback: GaugeCallback) -> None:
+        self.owner = owner
+        self.name = name
+        self.callback = callback
+
+    def __call__(self, options: CallbackOptions) -> Iterable[Observation]:
+        with self.owner.lock:
+            if self.owner.closed or not self.owner.recording_enabled:
+                return []
+        points = []
+        for point in self.callback(options):
+            labels = labels_for(self.name, point.attributes)
+            if labels is not None and valid_measurement(self.name, point.value):
+                points.append(Observation(point.value, labels))
+        return points
+
+
 class _Meter(NoOpMeter):
     """Unsupported synchronous/observable instruments remain public no-ops."""
 
@@ -97,6 +125,7 @@ class _Meter(NoOpMeter):
         self.owner = owner
         self.delegate = delegate
         self.instruments: dict[str, Counter | Histogram | UpDownCounter] = {}
+        self.gauges: dict[str, ObservableGauge] = {}
 
     def _create(self, kind: str, name: str) -> Counter | Histogram | UpDownCounter:
         with self.owner.lock:
@@ -162,6 +191,37 @@ class _Meter(NoOpMeter):
         instrument = self._create("histogram", name)
         assert isinstance(instrument, Histogram)
         return instrument
+
+    def create_observable_gauge(
+        self,
+        name: str,
+        callbacks: Sequence[CallbackT] | None = None,
+        unit: str = "",
+        description: str = "",
+    ) -> ObservableGauge:
+        with self.owner.lock:
+            spec = CATALOG.get(name)
+            if (
+                self.owner.closed
+                or spec is None
+                or spec.kind != "observable_gauge"
+                or scope_for(name) != self.name
+            ):
+                return NoOpObservableGauge("unknown")
+            if name not in self.gauges:
+                # Generator callbacks are not used here and stay unsupported.
+                approved = [
+                    _GaugeCallback(self.owner, name, callback)
+                    for callback in callbacks or ()
+                    if callable(callback)
+                ]
+                self.gauges[name] = self.delegate.create_observable_gauge(
+                    name,
+                    approved,
+                    spec.unit,
+                    spec.description,
+                )
+            return self.gauges[name]
 
 
 class PrivacyMeterProvider(MeterProvider):

@@ -25,12 +25,12 @@ Prometheus UI/API is bound to `127.0.0.1:${PROMETHEUS_PORT:-9090}`. There is no 
 
 | Service | Version | Multi-platform manifest digest |
 |---|---|---|
-| `otel/opentelemetry-collector-contrib` | `0.165.0` | `sha256:e40d61f10c9a617cca1ffd1be4d7e2b3a4b0f0001798ff07e58cabe82e618cea` |
+| `otel/opentelemetry-collector-contrib` | `0.167.0` | `sha256:f563e1c93442c64c14b6922c9ec92ef611b74af509987e17014e685d64f2b8d0` |
 | `prom/prometheus` | `v3.17.0` | `sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c` |
 
 Both pinned manifests provide linux/amd64 and linux/arm64 images. The original T4C selection was Collector 0.161.0 / Prometheus 3.15.0. PR #15 updates these to security-patched releases built with Go 1.26.10 / 1.27.3 and updated certificate bundles; both address the Go runtime vulnerabilities reported by the image security gate. Configuration is validated with the selected binaries, not inferred from moving documentation. Historical T4D evidence records the versions used at the time.
 
-Relevant official sources: [Collector 0.165.0 release](https://github.com/open-telemetry/opentelemetry-collector-releases/releases/tag/v0.165.0), [Prometheus 3.17.0 release](https://github.com/prometheus/prometheus/releases/tag/v3.17.0), [tagged Prometheus exporter configuration](https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.161.0/exporter/prometheusexporter/config.go), [tagged batch processor](https://github.com/open-telemetry/opentelemetry-collector/blob/v0.161.0/processor/batchprocessor/README.md).
+Relevant official sources: [Collector 0.167.0 release](https://github.com/open-telemetry/opentelemetry-collector-releases/releases/tag/v0.167.0), [Prometheus 3.17.0 release](https://github.com/prometheus/prometheus/releases/tag/v3.17.0), [tagged Prometheus exporter configuration](https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.161.0/exporter/prometheusexporter/config.go), [tagged batch processor](https://github.com/open-telemetry/opentelemetry-collector/blob/v0.161.0/processor/batchprocessor/README.md).
 
 ## Resource, privacy and durability boundaries
 

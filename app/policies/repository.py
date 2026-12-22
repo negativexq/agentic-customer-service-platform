@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections import deque
 from collections.abc import Sequence
+from datetime import UTC, datetime
 from typing import Protocol
 
 from sqlalchemy import Select, select, true
@@ -251,8 +252,13 @@ def _to_record(event: PolicyAuditEvent) -> PolicyAuditRecord:
         confirmation_status=event.confirmation_status,
         revalidation=event.revalidation,
         execution_status=event.execution_status,
-        created_at=event.timestamp,
+        # The column holds naive UTC; ages are computed from it.
+        created_at=_naive_utc(event.timestamp),
     )
+
+
+def _naive_utc(value: datetime) -> datetime:
+    return value if value.tzinfo is None else value.astimezone(UTC).replace(tzinfo=None)
 
 
 def _from_record(record: PolicyAuditRecord) -> PolicyAuditEvent:

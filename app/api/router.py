@@ -12,6 +12,7 @@ from app.api.routes import (
     studio,
     tickets,
     ui,
+    unknown_outcomes,
     workspace,
 )
 
@@ -28,3 +29,4 @@ api_router.include_router(operator.router)
 api_router.include_router(studio.router)
 api_router.include_router(workspace.router)
 api_router.include_router(insights.router)
+api_router.include_router(unknown_outcomes.router)

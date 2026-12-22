@@ -1,4 +1,5 @@
 import type { ErrorLog, QualityView } from "../features/improve/types";
+import type { UnknownOutcome } from "../features/outcomes/types";
 import { humanize } from "../features/runs/runPresentation";
 import { slaLabel } from "../features/workspace/sla";
 import type { Health, OperatorConversation } from "../types";
@@ -22,12 +23,13 @@ const last = (values: string[]) => values[values.length - 1];
  * Turns what the console already loads into a short list of things someone should look at,
  * most urgent first. Nothing here is stored on the server; it is a view over current state.
  */
-export function buildNotifications({ health, healthUnavailable, inbox, errors, quality, now = new Date() }: {
+export function buildNotifications({ health, healthUnavailable, inbox, errors, quality, outcomes = [], now = new Date() }: {
   health: Health | null | undefined;
   healthUnavailable: boolean;
   inbox: OperatorConversation[];
   errors: ErrorLog | undefined;
   quality: QualityView | undefined;
+  outcomes?: UnknownOutcome[];
   now?: Date;
 }): ConsoleNotification[] {
   const items: ConsoleNotification[] = [];
@@ -55,6 +57,14 @@ export function buildNotifications({ health, healthUnavailable, inbox, errors, q
   }
   if (overdue.length > MAX_CONVERSATIONS) {
     items.push({ id: "sla:more", tone: "danger", title: `${overdue.length - MAX_CONVERSATIONS} more past the response target`, detail: "Open the inbox to see them all.", at: overdue[MAX_CONVERSATIONS].sla!.due_at, target: { kind: "view", view: "workspace" } });
+  }
+
+  if (outcomes.length) {
+    items.push({
+      id: "outcomes:open", tone: "danger", title: `${outcomes.length} action${outcomes.length === 1 ? " has" : "s have"} an unknown outcome`,
+      detail: [...new Set(outcomes.map((item) => item.customer_name))].slice(0, 3).join(", "),
+      at: last(outcomes.map((item) => item.first_seen_at).sort()), target: { kind: "view", view: "outcomes" },
+    });
   }
 
   const atRisk = inbox.filter((item) => item.owner === "queued" && item.sla?.state === "at_risk");

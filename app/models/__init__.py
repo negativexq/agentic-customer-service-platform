@@ -24,6 +24,7 @@ from app.models.entities import (
     Tenant,
     TenantStatus,
     TicketStatus,
+    WriteOutcomeReconciliation,
 )
 from app.models.workspace import ConversationFeedback, ConversationNote, SavedReply, SlaTarget
 
@@ -55,6 +56,7 @@ __all__ = [
     "TicketStatus",
     "Tenant",
     "TenantStatus",
+    "WriteOutcomeReconciliation",
     "MemoryRecord",
     "PolicyAuditRecord",
 ]

@@ -11,6 +11,7 @@ from typing import Any, cast
 from urllib.parse import quote
 
 import pytest
+from opentelemetry.metrics import Observation
 from opentelemetry.proto.metrics.v1.metrics_pb2 import Metric as WireMetric
 from opentelemetry.sdk.metrics import AlwaysOffExemplarFilter, Exemplar, MeterProvider
 from opentelemetry.sdk.metrics.export import (
@@ -31,7 +32,11 @@ from opentelemetry.sdk.util.instrumentation import InstrumentationScope
 from app.observability.metric_export import build_metric_request
 from app.observability.metric_privacy import APP_SCOPE, CATALOG, labels_for, scope_for
 from app.observability.metric_provider import PrivacyMeterProvider
-from app.observability.metrics import build_metrics
+from app.observability.metrics import (
+    UnknownOutcomeSummary,
+    build_metrics,
+    set_unknown_outcome_reader,
+)
 from app.observability.privacy import register_route_templates, registered_route_templates
 
 
@@ -109,13 +114,15 @@ def test_catalog_matches_all_existing_domain_instruments() -> None:
         for n in ast.walk(tree)
         if isinstance(n, ast.Call)
         and isinstance(n.func, ast.Attribute)
-        and n.func.attr in {"create_counter", "create_histogram"}
+        and n.func.attr in {"create_counter", "create_histogram", "create_observable_gauge"}
     ]
-    assert len(definitions) == 41
-    assert len(CATALOG) == 43
+    assert len(definitions) == 43
+    assert len(CATALOG) == 45
     for definition in definitions:
         name = ast.literal_eval(definition.args[0])
-        values = {k.arg: ast.literal_eval(k.value) for k in definition.keywords}
+        values = {
+            k.arg: ast.literal_eval(k.value) for k in definition.keywords if k.arg != "callbacks"
+        }
         assert CATALOG[name].unit == values["unit"]
         assert CATALOG[name].description == values["description"]
         assert isinstance(definition.func, ast.Attribute)
@@ -128,11 +135,15 @@ def test_all_domain_instruments_record_through_one_real_sdk(
     facade, reader = recording
     instruments = build_metrics(facade.get_meter(APP_SCOPE))
     for name, spec in CATALOG.items():
-        if scope_for(name) != APP_SCOPE:
+        if scope_for(name) != APP_SCOPE or spec.kind == "observable_gauge":
             continue
         instrument = getattr(instruments, name)
         (instrument.record if spec.kind == "histogram" else instrument.add)(1)
-    data = reader.get_metrics_data()
+    set_unknown_outcome_reader(lambda: UnknownOutcomeSummary(1, 1.0))
+    try:
+        data = reader.get_metrics_data()
+    finally:
+        set_unknown_outcome_reader(None)
     assert data is not None
     exported = wire_metrics(data)
     assert {metric.name for metric in exported} == set(CATALOG) - {
@@ -140,7 +151,40 @@ def test_all_domain_instruments_record_through_one_real_sdk(
         "http.server.active_requests",
     }
     assert all(metric.unit == CATALOG[metric.name].unit for metric in exported)
-    assert len(exported) == 41
+    assert len(exported) == 43
+
+
+def test_gauge_labels_are_bounded_and_read_failure_exports_no_point(
+    recording: tuple[PrivacyMeterProvider, InMemoryMetricReader],
+) -> None:
+    facade, reader = recording
+    meter = facade.get_meter(APP_SCOPE)
+    meter.create_observable_gauge(
+        "unknown_write_outcomes_unresolved",
+        callbacks=[
+            lambda _: [Observation(2, {"tenant.id": "PRIVATE_TENANT"})],
+            lambda _: [Observation(-1), Observation(float("nan"))],
+        ],
+    )
+    data = reader.get_metrics_data()
+    assert data is not None
+    assert "PRIVATE" not in data.to_json()
+    (metric,) = wire_metrics(data)
+    (point,) = metric.gauge.data_points
+    assert point.as_int == 2 and not point.attributes
+
+    def unreadable() -> UnknownOutcomeSummary:
+        raise RuntimeError("PRIVATE_DATABASE_ERROR")
+
+    facade.get_meter(APP_SCOPE)
+    build_metrics(meter)
+    set_unknown_outcome_reader(unreadable)
+    try:
+        after = reader.get_metrics_data()
+    finally:
+        set_unknown_outcome_reader(None)
+    names = [m.name for m in wire_metrics(after)] if after is not None else []
+    assert "unknown_write_outcome_oldest_age_seconds" not in names
 
 
 def test_unknown_labels_are_bounded_before_sdk_aggregation(
@@ -492,7 +536,6 @@ def test_final_ratio_histogram_cannot_exceed_bounded_measurement_range() -> None
 @pytest.mark.parametrize("kind", ["sum", "histogram", "gauge"])
 def test_direct_sdk_writes_cannot_bypass_final_otlp_privacy(kind: str) -> None:
     from google.protobuf.json_format import MessageToJson
-    from opentelemetry.metrics import Observation
     from opentelemetry.proto.collector.metrics.v1.metrics_service_pb2 import (
         ExportMetricsServiceRequest,
     )
