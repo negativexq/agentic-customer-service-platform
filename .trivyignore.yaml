@@ -1,4 +1,34 @@
 # Accepted findings for the pinned metrics infrastructure image scan in CI.
 # Every entry names the image, the reason, and an expiry date: after it the finding fails CI
 # again, so it is reviewed instead of forgotten.
-vulnerabilities: []
+# Prometheus v3.17.0, the newest release on 2026-12-22, is built with Go 1.27.4 and x/net v0.63.0.
+# The fixes (Go 1.27.5, x/net 0.64.0) are not in any Prometheus release yet. Prometheus runs only
+# in the optional metrics profile, scrapes only the internal Collector, and its UI is bound to
+# localhost. Bump Prometheus and remove these entries once a fixed release exists.
+vulnerabilities:
+  - id: CVE-2026-97044
+    purls:
+      - "pkg:golang/golang.org/x/net"
+      - "pkg:golang/stdlib"
+    statement: prom/prometheus v3.17.0, no fixed release yet; see the note above.
+    expired_at: 2027-01-31
+  - id: CVE-2026-97048
+    purls:
+      - "pkg:golang/stdlib"
+    statement: prom/prometheus v3.17.0, no fixed release yet; see the note above.
+    expired_at: 2027-01-31
+  - id: CVE-2026-97049
+    purls:
+      - "pkg:golang/stdlib"
+    statement: prom/prometheus v3.17.0, no fixed release yet; see the note above.
+    expired_at: 2027-01-31
+  - id: CVE-2026-97050
+    purls:
+      - "pkg:golang/stdlib"
+    statement: prom/prometheus v3.17.0, no fixed release yet; see the note above.
+    expired_at: 2027-01-31
+  - id: CVE-2026-97053
+    purls:
+      - "pkg:golang/stdlib"
+    statement: prom/prometheus v3.17.0, no fixed release yet; see the note above.
+    expired_at: 2027-01-31
